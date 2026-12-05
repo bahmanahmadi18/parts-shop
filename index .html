@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>فروشگاه لوازم یدکی</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; padding: 24px; box-sizing: border-box;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      font-family: Tahoma, sans-serif; text-align: center;
+      background: var(--tg-theme-bg-color, #ffffff);
+      color: var(--tg-theme-text-color, #111111);
+    }
+    button {
+      margin-top: 32px; width: 100%; max-width: 320px; padding: 14px;
+      border: 0; border-radius: 12px; font: inherit; font-size: 18px;
+      background: var(--tg-theme-button-color, #2481cc);
+      color: var(--tg-theme-button-text-color, #ffffff);
+    }
+  </style>
+</head>
+<body>
+  <h1 id="shopName"></h1>
+  <p>سامانه ثبت فروش نقدی و مدت‌دار</p>
+  <button id="start">شروع فروش</button>
+
+  <script>
+    // اسم فروشگاه را اینجا عوض کنید
+    const SHOP_NAME = "فروشگاه لوازم یدکی";
+
+    document.getElementById("shopName").textContent = SHOP_NAME;
+
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    document.getElementById("start").onclick = () => {
+      alert("صفحه انتخاب کالا در مرحله بعد اضافه می‌شود");
+    };
+  </script>
+</body>
+</html>
