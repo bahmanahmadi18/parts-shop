@@ -7,37 +7,117 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     body {
-      margin: 0; min-height: 100vh; padding: 24px; box-sizing: border-box;
-      display: flex; flex-direction: column; justify-content: center; align-items: center;
-      font-family: Tahoma, sans-serif; text-align: center;
+      margin: 0; padding: 20px; font-family: Tahoma, sans-serif;
       background: var(--tg-theme-bg-color, #ffffff);
       color: var(--tg-theme-text-color, #111111);
     }
+    main { max-width: 420px; margin: 0 auto; text-align: center; }
+    section { display: none; }
+    section.active { display: block; }
+    input, button {
+      box-sizing: border-box; width: 100%; padding: 14px; margin-top: 12px;
+      border-radius: 12px; font: inherit; font-size: 16px;
+    }
+    input { border: 1px solid #999; }
     button {
-      margin-top: 32px; width: 100%; max-width: 320px; padding: 14px;
-      border: 0; border-radius: 12px; font: inherit; font-size: 18px;
+      border: 0;
       background: var(--tg-theme-button-color, #2481cc);
       color: var(--tg-theme-button-text-color, #ffffff);
     }
+    button.item, button.back {
+      background: var(--tg-theme-secondary-bg-color, #eeeeee);
+      color: var(--tg-theme-text-color, #111111);
+    }
+    button.item.selected { outline: 3px solid var(--tg-theme-button-color, #2481cc); }
+    button:disabled { opacity: .4; }
+    table { width: 100%; border-collapse: collapse; text-align: right; }
+    td { padding: 10px; border-bottom: 1px solid #8884; }
   </style>
 </head>
 <body>
-  <h1 id="shopName"></h1>
-  <p>سامانه ثبت فروش نقدی و مدت‌دار</p>
-  <button id="start">شروع فروش</button>
+<main>
+  <section id="home" class="active">
+    <h1 id="shopName"></h1>
+    <p>سامانه ثبت فروش نقدی و مدت‌دار</p>
+    <button data-go="products">شروع فروش</button>
+  </section>
 
-  <script>
-    // اسم فروشگاه را اینجا عوض کنید
-    const SHOP_NAME = "فروشگاه لوازم یدکی";
+  <section id="products">
+    <h2>انتخاب کالا</h2>
+    <input id="search" placeholder="جستجوی نام کالا">
+    <div id="list"></div>
+    <button id="confirm" disabled>تأیید کالا</button>
+    <button class="back" data-go="home">بازگشت</button>
+  </section>
 
-    document.getElementById("shopName").textContent = SHOP_NAME;
+  <section id="details">
+    <h2>قیمت و مشخصات</h2>
+    <table id="specs"></table>
+    <button id="next">ادامه: روش خرید</button>
+    <button class="back" data-go="products">بازگشت</button>
+  </section>
+</main>
 
-    const tg = window.Telegram && window.Telegram.WebApp;
-    if (tg) { tg.ready(); tg.expand(); }
+<script>
+  const SHOP_NAME = "فروشگاه لوازم یدکی";
 
-    document.getElementById("start").onclick = () => {
-      alert("صفحه انتخاب کالا در مرحله بعد اضافه می‌شود");
-    };
-  </script>
+  // کالاهای آزمایشی (قیمت‌ها فرضی هستند)
+  const PRODUCTS = [
+    { name: "لنت ترمز جلو", car: "پراید", brand: "برند الف", price: 650000, stock: 12 },
+    { name: "سیبک فرمان", car: "پژو 405", brand: "برند ب", price: 480000, stock: 7 },
+    { name: "فیلتر روغن", car: "سمند", brand: "برند ج", price: 120000, stock: 30 },
+    { name: "تسمه تایم", car: "پژو 206", brand: "برند الف", price: 900000, stock: 4 }
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  let selected = null;
+
+  // یکسان کردن «ي و ك» عربی با فارسی برای جستجو
+  const normalize = (s) => s.replace(/ي/g, "ی").replace(/ك/g, "ک").trim();
+
+  function show(page) {
+    document.querySelectorAll("section").forEach((s) => s.classList.toggle("active", s.id === page));
+  }
+
+  function renderList() {
+    const q = normalize($("search").value);
+    $("list").innerHTML = "";
+    PRODUCTS.filter((p) => normalize(p.name + " " + p.car).includes(q)).forEach((p) => {
+      const b = document.createElement("button");
+      b.className = "item" + (p === selected ? " selected" : "");
+      b.textContent = p.name + " - " + p.car;
+      b.onclick = () => { selected = p; $("confirm").disabled = false; renderList(); };
+      $("list").appendChild(b);
+    });
+    if (!$("list").children.length) $("list").textContent = "کالایی پیدا نشد";
+  }
+
+  function showDetails() {
+    const rows = [
+      ["نام کالا", selected.name],
+      ["خودرو", selected.car],
+      ["برند", selected.brand],
+      ["قیمت", selected.price.toLocaleString("fa-IR") + " تومان"],
+      ["موجودی", selected.stock.toLocaleString("fa-IR") + " عدد"]
+    ];
+    $("specs").innerHTML = "";
+    rows.forEach(([label, value]) => {
+      const tr = $("specs").insertRow();
+      tr.insertCell().textContent = label;
+      tr.insertCell().textContent = value;
+    });
+    show("details");
+  }
+
+  $("shopName").textContent = SHOP_NAME;
+  document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
+  $("search").oninput = () => { selected = null; $("confirm").disabled = true; renderList(); };
+  $("confirm").onclick = showDetails;
+  $("next").onclick = () => alert("صفحه روش خرید در مرحله بعد اضافه می‌شود");
+  renderList();
+
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+</script>
 </body>
 </html>
