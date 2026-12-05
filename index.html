@@ -14,11 +14,13 @@
     main { max-width: 420px; margin: 0 auto; text-align: center; }
     section { display: none; }
     section.active { display: block; }
-    input, button {
+    input, select, button {
       box-sizing: border-box; width: 100%; padding: 14px; margin-top: 12px;
       border-radius: 12px; font: inherit; font-size: 16px;
     }
-    input { border: 1px solid #999; }
+    input, select { border: 1px solid #999; }
+    [hidden] { display: none; }
+    .error { color: #d33; }
     button {
       border: 0;
       background: var(--tg-theme-button-color, #2481cc);
@@ -53,8 +55,41 @@
   <section id="details">
     <h2>قیمت و مشخصات</h2>
     <table id="specs"></table>
+    <p>قیمت نهایی فروش (تومان) - قابل ویرایش</p>
+    <input id="finalPrice" inputmode="numeric">
+    <p id="priceNote"></p>
     <button id="next">ادامه: روش خرید</button>
     <button class="back" data-go="products">بازگشت</button>
+  </section>
+
+  <section id="method">
+    <h2>روش خرید</h2>
+    <button id="cash">نقدی</button>
+    <button id="term">مدت‌دار</button>
+    <button class="back" data-go="details">بازگشت</button>
+  </section>
+
+  <section id="buyer">
+    <h2 id="buyerTitle"></h2>
+    <input id="name" placeholder="نام و نام خانوادگی خریدار">
+    <input id="phone" inputmode="tel" placeholder="شماره موبایل (09...)">
+    <div id="termFields" hidden>
+      <input id="nid" inputmode="numeric" placeholder="کد ملی (۱۰ رقم)">
+      <input id="down" inputmode="numeric" placeholder="پیش‌پرداخت (تومان)">
+      <select id="months"></select>
+      <p id="plan"></p>
+    </div>
+    <p id="error" class="error"></p>
+    <button id="review">بررسی و تأیید</button>
+    <button class="back" data-go="method">بازگشت</button>
+  </section>
+
+  <section id="summary">
+    <h2>خلاصه فروش</h2>
+    <table id="summaryTable"></table>
+    <button id="save">تأیید فروشنده و ثبت</button>
+    <p id="result"></p>
+    <button class="back" data-go="buyer">ویرایش</button>
   </section>
 </main>
 
@@ -97,7 +132,7 @@
       ["نام کالا", selected.name],
       ["خودرو", selected.car],
       ["برند", selected.brand],
-      ["قیمت", selected.price.toLocaleString("fa-IR") + " تومان"],
+      ["قیمت لیست", selected.price.toLocaleString("fa-IR") + " تومان"],
       ["موجودی", selected.stock.toLocaleString("fa-IR") + " عدد"]
     ];
     $("specs").innerHTML = "";
@@ -106,14 +141,118 @@
       tr.insertCell().textContent = label;
       tr.insertCell().textContent = value;
     });
+    setPrice(selected.price);
     show("details");
   }
+
+  let finalPrice = 0;
+
+  // ارقام فارسی و عربی را به انگلیسی تبدیل و بقیه نویسه‌ها را حذف می‌کند
+  const toNumber = (s) => Number(
+    s.replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
+     .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+     .replace(/\D/g, "")
+  );
+
+  function setPrice(value) {
+    finalPrice = value;
+    $("finalPrice").value = value ? value.toLocaleString("en-US") : "";
+    const diff = selected.price - value;
+    $("priceNote").textContent =
+      !value ? "قیمت را وارد کنید" :
+      diff > 0 ? "تخفیف: " + diff.toLocaleString("fa-IR") + " تومان" :
+      diff < 0 ? "بیشتر از لیست: " + (-diff).toLocaleString("fa-IR") + " تومان" : "";
+    $("next").disabled = !value;
+  }
+  $("finalPrice").oninput = (e) => setPrice(toNumber(e.target.value));
+
+  let isTerm = false;
+  const money = (n) => n.toLocaleString("fa-IR") + " تومان";
+  // فقط رقم‌ها را نگه می‌دارد و صفر اول را حذف نمی‌کند
+  const digits = (s) => s
+    .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
+    .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+    .replace(/\D/g, "");
+
+  for (let m = 1; m <= 6; m++) $("months").add(new Option(m.toLocaleString("fa-IR") + " ماهه", m));
+
+  // اگر تقسیم رُند نشود، باقیمانده به قسط آخر اضافه می‌شود
+  function plan() {
+    const down = toNumber($("down").value);
+    const months = Number($("months").value);
+    const rest = finalPrice - down;
+    const each = Math.floor(rest / months);
+    return { down, months, rest, each, last: rest - each * (months - 1) };
+  }
+
+  function planText(p) {
+    if (p.rest <= 0) return "پیش‌پرداخت باید کمتر از قیمت نهایی باشد";
+    if (p.months === 1) return "یک قسط: " + money(p.rest);
+    if (p.each === p.last) return p.months.toLocaleString("fa-IR") + " قسط، هر ماه " + money(p.each);
+    return (p.months - 1).toLocaleString("fa-IR") + " قسط " + money(p.each) + " و قسط آخر " + money(p.last);
+  }
+
+  function updatePlan() { $("plan").textContent = planText(plan()); }
+
+  $("down").oninput = () => {
+    const n = toNumber($("down").value);
+    $("down").value = $("down").value ? n.toLocaleString("en-US") : "";
+    updatePlan();
+  };
+  $("months").onchange = updatePlan;
+
+  function openBuyer(term) {
+    isTerm = term;
+    $("buyerTitle").textContent = term ? "خرید مدت‌دار" : "خرید نقدی";
+    $("termFields").hidden = !term;
+    $("error").textContent = "";
+    if (term) updatePlan();
+    show("buyer");
+  }
+
+  function review() {
+    const name = $("name").value.trim();
+    const phone = digits($("phone").value);
+    const nid = digits($("nid").value);
+    const p = plan();
+    const error =
+      !name ? "نام خریدار را وارد کنید" :
+      !/^09\d{9}$/.test(phone) ? "شماره موبایل باید ۱۱ رقم و با 09 شروع شود" :
+      isTerm && nid.length !== 10 ? "کد ملی باید ۱۰ رقم باشد" :
+      isTerm && p.rest <= 0 ? planText(p) : "";
+    $("error").textContent = error;
+    if (error) return;
+
+    const rows = [
+      ["کالا", selected.name + " - " + selected.car],
+      ["قیمت نهایی", money(finalPrice)],
+      ["روش خرید", isTerm ? "مدت‌دار" : "نقدی"],
+      ["خریدار", name],
+      ["موبایل", phone]
+    ];
+    if (isTerm) rows.push(["کد ملی", nid], ["پیش‌پرداخت", money(p.down)], ["مانده", money(p.rest)], ["اقساط", planText(p)]);
+    $("summaryTable").innerHTML = "";
+    rows.forEach(([label, value]) => {
+      const tr = $("summaryTable").insertRow();
+      tr.insertCell().textContent = label;
+      tr.insertCell().textContent = value;
+    });
+    $("result").textContent = "";
+    show("summary");
+  }
+
+  $("cash").onclick = () => openBuyer(false);
+  $("term").onclick = () => openBuyer(true);
+  $("review").onclick = review;
+  $("save").onclick = () => {
+    $("result").textContent = "آزمایشی: هنوز چیزی ذخیره نشده است. اتصال به Google Sheet در مرحله بعد انجام می‌شود.";
+  };
 
   $("shopName").textContent = SHOP_NAME;
   document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
   $("search").oninput = () => { selected = null; $("confirm").disabled = true; renderList(); };
   $("confirm").onclick = showDetails;
-  $("next").onclick = () => alert("صفحه روش خرید در مرحله بعد اضافه می‌شود");
+  $("next").onclick = () => show("method");
   renderList();
 
   const tg = window.Telegram && window.Telegram.WebApp;
