@@ -210,6 +210,8 @@
     show("buyer");
   }
 
+  let sale = null;
+
   function review() {
     const name = $("name").value.trim();
     const phone = digits($("phone").value);
@@ -237,6 +239,26 @@
       tr.insertCell().textContent = label;
       tr.insertCell().textContent = value;
     });
+    // اسم کلیدها باید دقیقاً مثل سرستون‌های Google Sheet باشد
+    sale = {
+      "کد": "S" + Date.now(),
+      "زمان ثبت": new Date().toLocaleString("fa-IR"),
+      "کالا": selected.name,
+      "خودرو": selected.car,
+      "قیمت لیست": selected.price,
+      "قیمت نهایی": finalPrice,
+      "روش خرید": isTerm ? "مدت‌دار" : "نقدی",
+      "خریدار": name,
+      "موبایل": phone,
+      "کد ملی": isTerm ? nid : "",
+      "پیش‌پرداخت": isTerm ? p.down : "",
+      "مانده": isTerm ? p.rest : 0,
+      "تعداد قسط": isTerm ? p.months : "",
+      "مبلغ هر قسط": isTerm ? p.each : "",
+      "قسط آخر": isTerm ? p.last : "",
+      "وضعیت": "ثبت‌شده"
+    };
+    $("save").disabled = false;
     $("result").textContent = "";
     show("summary");
   }
@@ -245,7 +267,13 @@
   $("term").onclick = () => openBuyer(true);
   $("review").onclick = review;
   $("save").onclick = () => {
-    $("result").textContent = "آزمایشی: هنوز چیزی ذخیره نشده است. اتصال به Google Sheet در مرحله بعد انجام می‌شود.";
+    const app = window.Telegram && window.Telegram.WebApp;
+    if (!app || !app.platform || app.platform === "unknown") {
+      $("result").textContent = "برای ثبت، صفحه را از دکمه داخل ربات تلگرام باز کنید";
+      return;
+    }
+    $("save").disabled = true; // جلوگیری از ثبت دوباره
+    app.sendData(JSON.stringify(sale)); // مینی‌اپ بعد از ارسال بسته می‌شود
   };
 
   $("shopName").textContent = SHOP_NAME;
