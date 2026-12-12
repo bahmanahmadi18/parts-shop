@@ -60,7 +60,10 @@
   <section id="details">
     <h2>قیمت و مشخصات</h2>
     <table id="specs"></table>
-    <p>قیمت نهایی فروش (تومان) - قابل ویرایش</p>
+    <p>تعداد</p>
+    <input id="qty" inputmode="numeric" value="1">
+    <p id="qtyNote"></p>
+    <p>قیمت نهایی فروش (کل، تومان) - قابل ویرایش</p>
     <input id="finalPrice" inputmode="numeric">
     <p id="priceNote"></p>
     <button id="next">ادامه: روش خرید</button>
@@ -211,11 +214,13 @@
       tr.insertCell().textContent = label;
       tr.insertCell().textContent = value;
     });
+    qty = 1; $("qty").value = "1"; $("qtyNote").textContent = "";
     setPrice(selected.price);
     show("details");
   }
 
   let finalPrice = 0;
+  let qty = 1;
 
   // ارقام فارسی و عربی را به انگلیسی تبدیل و بقیه نویسه‌ها را حذف می‌کند
   const toNumber = (s) => Number(
@@ -227,7 +232,7 @@
   function setPrice(value) {
     finalPrice = value;
     $("finalPrice").value = value ? value.toLocaleString("en-US") : "";
-    const diff = selected.price - value;
+    const diff = selected.price * qty - value;
     $("priceNote").textContent =
       !value ? "قیمت را وارد کنید" :
       diff > 0 ? "تخفیف: " + diff.toLocaleString("fa-IR") + " تومان" :
@@ -235,6 +240,16 @@
     $("next").disabled = !value;
   }
   $("finalPrice").oninput = (e) => setPrice(toNumber(e.target.value));
+
+  // تعداد: بین ۱ و موجودی. قیمت نهایی = قیمت لیست × تعداد (قابل ویرایش)
+  $("qty").oninput = (e) => {
+    let n = toNumber(e.target.value);
+    $("qtyNote").textContent = "";
+    if (n > selected.stock) { n = selected.stock; $("qtyNote").textContent = "حداکثر موجودی: " + n.toLocaleString("fa-IR") + " عدد"; }
+    if (e.target.value !== "") e.target.value = n || "";
+    qty = Math.max(1, n);
+    setPrice(selected.price * qty);
+  };
 
   let isTerm = false;
   const money = (n) => n.toLocaleString("fa-IR") + " تومان";
@@ -297,6 +312,7 @@
 
     const rows = [
       ["کالا", selected.name + " - " + selected.car],
+      ["تعداد", qty.toLocaleString("fa-IR") + " عدد"],
       ["قیمت نهایی", money(finalPrice)],
       ["روش خرید", isTerm ? "مدت‌دار" : "نقدی"],
       ["خریدار", name],
@@ -315,7 +331,9 @@
       "زمان ثبت": new Date().toLocaleString("fa-IR"),
       "کالا": selected.name,
       "خودرو": selected.car,
-      "قیمت لیست": selected.price,
+      "کد کالا": selected.code,
+      "تعداد": qty,
+      "قیمت لیست": selected.price * qty,
       "قیمت نهایی": finalPrice,
       "روش خرید": isTerm ? "مدت‌دار" : "نقدی",
       "خریدار": name,
