@@ -32,6 +32,8 @@
     }
     button.item.selected { outline: 3px solid var(--tg-theme-button-color, #2481cc); }
     button:disabled { opacity: .4; }
+    button.item small { display: block; opacity: .75; margin-top: 4px; }
+    #loadMsg { margin-top: 12px; }
     table { width: 100%; border-collapse: collapse; text-align: right; }
     td { padding: 10px; border-bottom: 1px solid #8884; }
   </style>
@@ -46,7 +48,10 @@
 
   <section id="products">
     <h2>انتخاب کالا</h2>
-    <input id="search" placeholder="جستجوی نام کالا">
+    <input id="search" placeholder="جستجوی نام کالا، خودرو یا برند">
+    <select id="category"></select>
+    <p id="loadMsg"></p>
+    <button id="retry" class="back" hidden>تلاش دوباره</button>
     <div id="list"></div>
     <button id="confirm" disabled>تأیید کالا</button>
     <button class="back" data-go="home">بازگشت</button>
@@ -96,13 +101,31 @@
 <script>
   const SHOP_NAME = "فروشگاه لوازم یدکی";
 
-  // کالاهای آزمایشی (قیمت‌ها فرضی هستند)
-  const PRODUCTS = [
-    { name: "لنت ترمز جلو", car: "پراید", brand: "برند الف", price: 650000, stock: 12 },
-    { name: "سیبک فرمان", car: "پژو 405", brand: "برند ب", price: 480000, stock: 7 },
-    { name: "فیلتر روغن", car: "سمند", brand: "برند ج", price: 120000, stock: 30 },
-    { name: "تسمه تایم", car: "پژو 206", brand: "برند الف", price: 900000, stock: 4 }
-  ];
+  // لینک CSV برگه «موجودی جدید» (Publish to web)
+  const PRODUCTS_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQHraJQCIKaH1xMTdALJT-jCSsPG0bK0JcmxJ4hnSwO3Wtiaw409U9xvaznAEbFqyeSiEMQHch9i_8d/pub?gid=1662865719&single=true&output=csv";
+
+  let PRODUCTS = [];
+
+  // خواندن CSV (با پشتیبانی از مقدارهای داخل گیومه)
+  function parseCSV(text) {
+    const rows = []; let row = [], cell = "", q = false;
+    text = text.replace(/^\uFEFF/, "");
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') q = false;
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); cell = ""; rows.push(row); row = [];
+      } else cell += c;
+    }
+    if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim() !== ""));
+  }
 
   const $ = (id) => document.getElementById(id);
   let selected = null;
@@ -116,15 +139,61 @@
 
   function renderList() {
     const q = normalize($("search").value);
+    const cat = $("category").value;
     $("list").innerHTML = "";
-    PRODUCTS.filter((p) => normalize(p.name + " " + p.car).includes(q)).forEach((p) => {
-      const b = document.createElement("button");
-      b.className = "item" + (p === selected ? " selected" : "");
-      b.textContent = p.name + " - " + p.car;
-      b.onclick = () => { selected = p; $("confirm").disabled = false; renderList(); };
-      $("list").appendChild(b);
-    });
-    if (!$("list").children.length) $("list").textContent = "کالایی پیدا نشد";
+    PRODUCTS
+      .filter((p) => (!cat || p.cat === cat) && normalize([p.name, p.car, p.brand, p.cat].join(" ")).includes(q))
+      .forEach((p) => {
+        const b = document.createElement("button");
+        b.className = "item" + (p === selected ? " selected" : "");
+        b.textContent = p.name + " - " + p.car + " - " + p.brand;
+        const note = document.createElement("small");
+        note.textContent = p.stock <= 0 ? "تمام شده"
+          : p.stock <= p.min ? "موجودی کم: " + p.stock.toLocaleString("fa-IR") + " عدد"
+          : "موجودی: " + p.stock.toLocaleString("fa-IR") + " عدد";
+        b.appendChild(note);
+        b.disabled = p.stock <= 0;
+        b.onclick = () => { selected = p; $("confirm").disabled = false; renderList(); };
+        $("list").appendChild(b);
+      });
+    if (!$("list").children.length && !$("loadMsg").textContent) $("list").textContent = "کالایی پیدا نشد";
+  }
+
+  async function loadProducts() {
+    $("loadMsg").textContent = "در حال دریافت لیست کالاها...";
+    $("retry").hidden = true;
+    try {
+      const res = await fetch(PRODUCTS_URL + "&_=" + Date.now());
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const rows = parseCSV(await res.text());
+      const head = rows.shift().map((h) => h.trim());
+      const col = (n) => head.indexOf(n);
+      const num = (r, n) => Number(digits(String(r[col(n)] || "")) || 0);
+      PRODUCTS = rows
+        .map((r) => ({
+          code: (r[col("کد کالا")] || "").trim(),
+          name: (r[col("نام کالا")] || "").trim(),
+          car: (r[col("خودرو")] || "").trim(),
+          brand: (r[col("برند")] || "").trim(),
+          cat: (r[col("دسته")] || "").trim(),
+          price: num(r, "قیمت"),
+          stock: num(r, "تعداد"),
+          min: num(r, "حداقل موجودی")
+        }))
+        .filter((p) => p.name && p.price > 0);
+      if (!PRODUCTS.length) throw new Error("لیست خالی است");
+      const cats = [...new Set(PRODUCTS.map((p) => p.cat).filter(Boolean))];
+      $("category").innerHTML = "";
+      $("category").add(new Option("همه دسته‌ها", ""));
+      cats.forEach((c) => $("category").add(new Option(c, c)));
+      $("loadMsg").textContent = "";
+    } catch (e) {
+      PRODUCTS = [];
+      $("loadMsg").textContent = "دریافت لیست کالاها ناموفق بود. اینترنت یا VPN را بررسی کنید.";
+      $("retry").hidden = false;
+    }
+    selected = null; $("confirm").disabled = true;
+    renderList();
   }
 
   function showDetails() {
@@ -132,6 +201,7 @@
       ["نام کالا", selected.name],
       ["خودرو", selected.car],
       ["برند", selected.brand],
+      ["دسته", selected.cat],
       ["قیمت لیست", selected.price.toLocaleString("fa-IR") + " تومان"],
       ["موجودی", selected.stock.toLocaleString("fa-IR") + " عدد"]
     ];
@@ -279,9 +349,11 @@
   $("shopName").textContent = SHOP_NAME;
   document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
   $("search").oninput = () => { selected = null; $("confirm").disabled = true; renderList(); };
+  $("category").onchange = () => { selected = null; $("confirm").disabled = true; renderList(); };
+  $("retry").onclick = loadProducts;
   $("confirm").onclick = showDetails;
   $("next").onclick = () => show("method");
-  renderList();
+  loadProducts();
 
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
