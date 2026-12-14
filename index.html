@@ -45,11 +45,12 @@
   <section id="home" class="active">
     <h1 id="shopName"></h1>
     <p>سامانه ثبت فروش نقدی و مدت‌دار</p>
-    <button data-go="products">شروع فروش</button>
+    <button id="startSale">شروع فروش</button>
+    <button id="openManage" class="back">📦 مدیریت کالا</button>
   </section>
 
   <section id="products">
-    <h2>انتخاب کالا</h2>
+    <h2 id="pickTitle">انتخاب کالا</h2>
     <input id="search" placeholder="جستجوی نام کالا، خودرو یا برند">
     <select id="category"></select>
     <p id="loadMsg"></p>
@@ -57,7 +58,7 @@
     <div id="list"></div>
     <div class="actions">
       <button id="confirm" disabled>تأیید کالا</button>
-      <button class="back" data-go="home">بازگشت</button>
+      <button class="back" id="pickBack" data-go="home">بازگشت</button>
     </div>
   </section>
 
@@ -103,6 +104,60 @@
     <p id="result"></p>
     <button class="back" data-go="buyer">ویرایش</button>
   </section>
+
+  <section id="manage">
+    <h2>مدیریت کالا</h2>
+    <button id="mAdd">➕ افزودن کالای جدید</button>
+    <button id="mRestock">📥 ورود کالا (افزایش موجودی)</button>
+    <button id="mPrice">💲 تغییر قیمت</button>
+    <button class="back" data-go="home">بازگشت</button>
+  </section>
+
+  <section id="addForm">
+    <h2>کالای جدید</h2>
+    <p id="newCode"></p>
+    <input id="nName" placeholder="نام کالا">
+    <input id="nCar" placeholder="خودرو (مثلاً پراید)">
+    <input id="nBrand" placeholder="برند">
+    <input id="nCat" list="catList" placeholder="دسته (مثلاً ترمز)">
+    <datalist id="catList"></datalist>
+    <input id="nPrice" inputmode="numeric" placeholder="قیمت (تومان)">
+    <input id="nQty" inputmode="numeric" placeholder="تعداد موجودی">
+    <input id="nMin" inputmode="numeric" placeholder="حداقل موجودی" value="5">
+    <input id="nImg" placeholder="لینک عکس (اختیاری)">
+    <input id="nDesc" placeholder="توضیح (اختیاری)">
+    <p id="addError" class="error"></p>
+    <button id="addReview">بررسی و تأیید</button>
+    <button class="back" data-go="manage">بازگشت</button>
+  </section>
+
+  <section id="restockForm">
+    <h2>ورود کالا</h2>
+    <table id="restockInfo"></table>
+    <p>تعداد وارد شده به انبار</p>
+    <input id="rQty" inputmode="numeric" placeholder="مثلاً 10">
+    <p id="restockError" class="error"></p>
+    <button id="restockReview">بررسی و تأیید</button>
+    <button class="back" data-go="products">بازگشت</button>
+  </section>
+
+  <section id="priceForm">
+    <h2>تغییر قیمت</h2>
+    <table id="priceInfo"></table>
+    <p>قیمت جدید (تومان)</p>
+    <input id="pNew" inputmode="numeric" placeholder="قیمت جدید">
+    <p id="priceError" class="error"></p>
+    <button id="priceReview">بررسی و تأیید</button>
+    <button class="back" data-go="products">بازگشت</button>
+  </section>
+
+  <section id="mgSummary">
+    <h2 id="mgTitle">تأیید</h2>
+    <table id="mgTable"></table>
+    <button id="mgSave">تأیید و ثبت</button>
+    <p id="mgResult"></p>
+    <button class="back" id="mgBack" data-go="manage">ویرایش</button>
+  </section>
 </main>
 
 <script>
@@ -136,6 +191,7 @@
 
   const $ = (id) => document.getElementById(id);
   let selected = null;
+  let mode = "sale"; // sale | restock | price
 
   // یکسان کردن «ي و ك» عربی با فارسی برای جستجو
   const normalize = (s) => s.replace(/ي/g, "ی").replace(/ك/g, "ک").trim();
@@ -159,7 +215,7 @@
           : p.stock <= p.min ? "موجودی کم: " + p.stock.toLocaleString("fa-IR") + " عدد"
           : "موجودی: " + p.stock.toLocaleString("fa-IR") + " عدد";
         b.appendChild(note);
-        b.disabled = p.stock <= 0;
+        b.disabled = mode === "sale" && p.stock <= 0;
         b.onclick = () => { selected = p; $("confirm").disabled = false; updateConfirm(); renderList(); };
         $("list").appendChild(b);
       });
@@ -377,10 +433,145 @@
   $("search").oninput = () => { selected = null; $("confirm").disabled = true; updateConfirm(); renderList(); };
   $("category").onchange = () => { selected = null; $("confirm").disabled = true; updateConfirm(); renderList(); };
   $("retry").onclick = loadProducts;
-  $("confirm").onclick = showDetails;
+  $("confirm").onclick = () => {
+    if (mode === "restock") openRestock();
+    else if (mode === "price") openPrice();
+    else showDetails();
+  };
   $("next").onclick = () => show("method");
-  loadProducts();
 
+  // ---------- مدیریت کالا ----------
+  function openPicker(m) {
+    mode = m;
+    $("pickTitle").textContent = m === "restock" ? "کدام کالا وارد انبار شد؟" : m === "price" ? "قیمت کدام کالا عوض شود؟" : "انتخاب کالا";
+    $("pickBack").dataset.go = m === "sale" ? "home" : "manage";
+    $("confirm").textContent = "تأیید کالا";
+    $("search").value = "";
+    selected = null; $("confirm").disabled = true; updateConfirm();
+    renderList();
+    show("products");
+  }
+  $("startSale").onclick = () => openPicker("sale");
+  $("openManage").onclick = () => show("manage");
+  $("mRestock").onclick = () => openPicker("restock");
+  $("mPrice").onclick = () => openPicker("price");
+
+  // نتیجه را برای تأیید نهایی نشان می‌دهد
+  let mgPayload = null;
+  function reviewMg(title, rows, payload, back) {
+    $("mgTitle").textContent = title;
+    $("mgTable").innerHTML = "";
+    rows.forEach(([label, value]) => {
+      const tr = $("mgTable").insertRow();
+      tr.insertCell().textContent = label;
+      tr.insertCell().textContent = value;
+    });
+    mgPayload = payload;
+    $("mgBack").dataset.go = back;
+    $("mgSave").disabled = false;
+    $("mgResult").textContent = "";
+    show("mgSummary");
+  }
+  $("mgSave").onclick = () => {
+    const app = window.Telegram && window.Telegram.WebApp;
+    if (!app || !app.platform || app.platform === "unknown") {
+      $("mgResult").textContent = "برای ثبت، صفحه را از دکمه داخل ربات تلگرام باز کنید";
+      return;
+    }
+    $("mgSave").disabled = true;
+    app.sendData(JSON.stringify(mgPayload));
+  };
+
+  // کد بعدی: بزرگ‌ترین شماره کد در لیست (یا آخرین کد ساخته‌شده روی همین گوشی) + ۱
+  function nextCode() {
+    let max = 0;
+    PRODUCTS.forEach((p) => { const m = /^P(\d+)$/i.exec(p.code); if (m) max = Math.max(max, Number(m[1])); });
+    try { max = Math.max(max, Number(localStorage.getItem("lastCode") || 0)); } catch (e) {}
+    return max + 1;
+  }
+  const codeOf = (n) => "P" + String(n).padStart(3, "0");
+
+  $("mAdd").onclick = () => {
+    ["nName", "nCar", "nBrand", "nCat", "nPrice", "nQty", "nImg", "nDesc"].forEach((id) => ($(id).value = ""));
+    $("nMin").value = "5";
+    $("addError").textContent = "";
+    $("newCode").textContent = "کد کالا: " + codeOf(nextCode());
+    $("catList").innerHTML = "";
+    [...new Set(PRODUCTS.map((p) => p.cat).filter(Boolean))].forEach((c) => $("catList").appendChild(new Option(c)));
+    show("addForm");
+  };
+  ["nPrice", "nQty", "nMin", "rQty", "pNew"].forEach((id) => {
+    $(id).oninput = () => { const d = digits($(id).value); $(id).value = d ? Number(d).toLocaleString("en-US") : ""; };
+  });
+
+  $("addReview").onclick = () => {
+    const v = (id) => $(id).value.trim();
+    const price = toNumber($("nPrice").value);
+    const qtyN = toNumber($("nQty").value);
+    const min = toNumber($("nMin").value);
+    const error =
+      !v("nName") ? "نام کالا را وارد کنید" :
+      !v("nCar") ? "خودرو را وارد کنید" :
+      !price ? "قیمت را وارد کنید" :
+      $("nQty").value === "" ? "تعداد موجودی را وارد کنید (اگر ندارید 0)" : "";
+    $("addError").textContent = error;
+    if (error) return;
+    const n = nextCode();
+    const code = codeOf(n);
+    const payload = {
+      "نوع": "کالای جدید", "کد کالا": code, "نام کالا": v("nName"), "خودرو": v("nCar"),
+      "برند": v("nBrand"), "دسته": v("nCat"), "قیمت": price, "تعداد": qtyN,
+      "حداقل موجودی": min, "عکس": v("nImg"), "توضیح": v("nDesc")
+    };
+    try { localStorage.setItem("lastCode", String(n)); } catch (e) {}
+    reviewMg("تأیید کالای جدید", [
+      ["کد کالا", code], ["نام کالا", payload["نام کالا"]], ["خودرو", payload["خودرو"]],
+      ["برند", payload["برند"] || "-"], ["دسته", payload["دسته"] || "-"],
+      ["قیمت", money(price)], ["موجودی", qtyN.toLocaleString("fa-IR") + " عدد"],
+      ["حداقل موجودی", min.toLocaleString("fa-IR") + " عدد"]
+    ], payload, "addForm");
+  };
+
+  function infoRows(tableId, extra) {
+    const rows = [["کد کالا", selected.code], ["نام کالا", selected.name], ["خودرو", selected.car], ...extra];
+    $(tableId).innerHTML = "";
+    rows.forEach(([label, value]) => {
+      const tr = $(tableId).insertRow();
+      tr.insertCell().textContent = label;
+      tr.insertCell().textContent = value;
+    });
+  }
+
+  function openRestock() {
+    infoRows("restockInfo", [["موجودی فعلی", selected.stock.toLocaleString("fa-IR") + " عدد"]]);
+    $("rQty").value = ""; $("restockError").textContent = "";
+    show("restockForm");
+  }
+  $("restockReview").onclick = () => {
+    const n = toNumber($("rQty").value);
+    if (!n) { $("restockError").textContent = "تعداد ورودی را وارد کنید"; return; }
+    reviewMg("تأیید ورود کالا", [
+      ["کالا", selected.name + " - " + selected.car], ["کد کالا", selected.code],
+      ["تعداد ورودی", "+" + n.toLocaleString("fa-IR") + " عدد"],
+      ["موجودی بعد از ورود", (selected.stock + n).toLocaleString("fa-IR") + " عدد"]
+    ], { "نوع": "ورود کالا", "کد کالا": selected.code, "تعداد ورودی": n }, "restockForm");
+  };
+
+  function openPrice() {
+    infoRows("priceInfo", [["قیمت فعلی", money(selected.price)]]);
+    $("pNew").value = ""; $("priceError").textContent = "";
+    show("priceForm");
+  }
+  $("priceReview").onclick = () => {
+    const n = toNumber($("pNew").value);
+    if (!n) { $("priceError").textContent = "قیمت جدید را وارد کنید"; return; }
+    reviewMg("تأیید تغییر قیمت", [
+      ["کالا", selected.name + " - " + selected.car], ["کد کالا", selected.code],
+      ["قیمت قبلی", money(selected.price)], ["قیمت جدید", money(n)]
+    ], { "نوع": "تغییر قیمت", "کد کالا": selected.code, "قیمت جدید": n }, "priceForm");
+  };
+
+  loadProducts();
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
 </script>
